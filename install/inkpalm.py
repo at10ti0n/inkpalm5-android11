@@ -37,10 +37,25 @@ GH_REPO = "at10ti0n/inkpalm5-android11"
 GSI_URL = "https://github.com/phhusson/treble_experimentations/releases/download/v313/system-roar-arm-aonly-vanilla.img.xz"
 GSI_XZ_SHA = "b2f1b320e8babd352808714616cfd7996428bd7130e4430b3df9aeefe372f797"
 SYSTEM_SIZE = 1375731712                   # EPD105 system partition, bytes
-FIRMWARE = "MAS_EPD105_L61B807_T09_V03"    # ro.project.sw.version of the tested build
-VENDOR_FP = "Allwinner/virgo_perf1/virgo-perf1:8.1.0/OPM1.171019.026/20240320-173513"
-STOCK_RECOVERY = "a13a37be5c0e381d0649aac6377967b87946f2cd4cb4c9743292ce1829842b6c"
-STOCK_BOOT = "62ce2f881e331303027a1562ec93efebaa49a5700737f8df4e25c86ffcfba83d"
+# Reviewed stock-firmware profiles: ro.project.sw.version -> (vendor fingerprint, stock
+# recovery sha256, stock boot sha256). check_stock() gates on these; the image builders
+# (a11boot/mkboot.py, twrp/mktwrp.py) enforce the boot/recovery hashes themselves.
+FIRMWARES = {
+    # the build this port was developed and tested on
+    "MAS_EPD105_L61B807_T09_V03": (
+        "Allwinner/virgo_perf1/virgo-perf1:8.1.0/OPM1.171019.026/20240320-173513",
+        "a13a37be5c0e381d0649aac6377967b87946f2cd4cb4c9743292ce1829842b6c",
+        "62ce2f881e331303027a1562ec93efebaa49a5700737f8df4e25c86ffcfba83d"),
+    # desk-reviewed 2026-12-25 from the owner's own dumps: init, init.rc and the whole boot
+    # ramdisk are identical to the tested build except file_contexts.bin; the kernel is the
+    # device's own 2024-03-07 build (the tested one is 2024-03-20), so the boot and TWRP
+    # images must be rebuilt from these dumps -- the release images carry the other branch's
+    # kernel and would break the vendor's modversions kernel-module pairing. Device test pending.
+    "MAS_EPD105_L8AM105_V11_240307": (
+        "Allwinner/virgo_perf1/virgo-perf1:8.1.0/OPM1.171019.026/20240307-161518:user/test-keys",
+        "6c00b657a0d3432bd80e9a1e1509a9f838cf1a4fa87473b38f652f5c899e8536",
+        "303fc255e7354d741553d23477ca88a612023e78cb8afb412401c91592758fdf"),
+}
 BACKUP_PARTS = ["boot", "recovery", "system", "vendor", "misc", "env", "bootloader", "dto",
                 "metadata", "frp", "cache", "media_data", "empty"]   # never "private" or data
 NEED = ["boot-android11-epd105.img", "twrp-epd105.img", "libhwcflip.so", "lights.virgo.so",
@@ -261,14 +276,19 @@ def check_stock():
             "Magisk prompt appeared on the device, tap Grant and run again.")
     rec = root("dd if=/dev/block/by-name/recovery bs=1048576 2>/dev/null | sha256sum").split()[0]
     twrp = sha256(os.path.join(ARGS.assets_dir, "twrp-epd105.img"))
-    if sw != FIRMWARE or fp != VENDOR_FP:
-        info(f"this is not the tested firmware ({FIRMWARE}).")
-        if rec != STOCK_RECOVERY and rec != twrp:
-            die("both the firmware and the recovery partition differ from the tested device. "
-                "Please open an issue with these two values instead of installing: "
-                f"{sw} / recovery {rec}")
-        confirm("The recovery partition matches the tested one. Continue anyway?")
-    info("recovery: " + ("stock (tested)" if rec == STOCK_RECOVERY else "TWRP already" if rec == twrp else f"unknown {rec[:16]}"))
+    prof = FIRMWARES.get(sw)
+    if prof and fp == prof[0]:
+        info(f"supported firmware: {sw}")
+    else:
+        info(f"this is not a fully matching supported firmware ({', '.join(sorted(FIRMWARES))}).")
+        if rec in {p[1] for p in FIRMWARES.values()} or rec == twrp:
+            confirm("The recovery partition matches a reviewed build. Continue anyway?")
+        else:
+            die("the firmware and the recovery partition do not match any reviewed build. "
+                "Please open an issue with these values instead of installing: "
+                f"{sw} / {fp} / recovery {rec}")
+    known = next((k for k, p in FIRMWARES.items() if p[1] == rec), None)
+    info("recovery: " + ("TWRP already" if rec == twrp else f"stock ({known})" if known else f"unknown {rec[:16]}"))
     save_state(serial=adb("get-serialno"), firmware=sw, recovery=rec)
 
 def pull_partition(p, dest_dir, twrp=False):

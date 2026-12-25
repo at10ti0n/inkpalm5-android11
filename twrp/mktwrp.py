@@ -7,9 +7,10 @@ and re-adds the panel waveform fallback (/system/default.bin) FROM YOUR OWN stoc
 that file is E Ink's calibration data and is deliberately not shipped here."""
 import gzip, hashlib, struct, sys
 from pathlib import Path
-STOCK_SHA='a13a37be5c0e381d0649aac6377967b87946f2cd4cb4c9743292ce1829842b6c'   # EPD105 stock recovery
+STOCK_SHAS={'a13a37be5c0e381d0649aac6377967b87946f2cd4cb4c9743292ce1829842b6c': 'L61B807_T09_V03',
+            '6c00b657a0d3432bd80e9a1e1509a9f838cf1a4fa87473b38f652f5c899e8536': 'L8AM105_V11_240307'}
 src,dst=Path(sys.argv[1]),Path(sys.argv[2]); here=Path(__file__).resolve().parent
-d=src.read_bytes(); assert hashlib.sha256(d).hexdigest()==STOCK_SHA, 'not the known EPD105 stock recovery.img'
+d=src.read_bytes(); assert hashlib.sha256(d).hexdigest() in STOCK_SHAS, 'not a known EPD105 stock recovery.img'
 k,ka,r,ra,s,sa,t,pg,hv,ov=struct.unpack_from('<10I',d,8); ro=pg+((k+pg-1)//pg)*pg; kernel=d[pg:pg+k]; scpio=gzip.decompress(d[ro:ro+r])
 def parse(buf):
     out=[]; i=0
