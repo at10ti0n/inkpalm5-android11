@@ -15,7 +15,7 @@ def parse(buf):
     out=[]; i=0
     while True:
         f=[int(buf[i+6+8*j:i+14+8*j],16) for j in range(13)]; ns=i+110; name=buf[ns:ns+f[11]-1].decode(); ds=(ns+f[11]+3)&~3
-        out.append((name,buf[i:ds+f[6]],buf[ds:ds+f[6]])); i=(ds+f[6]+3)&~3
+        out.append((name,buf[i:(ds+f[6]+3)&~3],buf[ds:ds+f[6]])); i=(ds+f[6]+3)&~3
         if name=='TRAILER!!!': return out
 wf=next(data for n,raw,data in parse(scpio) if n=='system/default.bin'); assert len(wf)>1_000_000
 ours=parse(gzip.decompress((here/'twrp-epd105-ramdisk.cpio.gz').read_bytes()))
