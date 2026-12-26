@@ -156,6 +156,26 @@ fi
 if [ "${FIRST_TIME:-0}" = 1 ]; then
   say "one-time defaults (portrait, AOD off, timeouts, radios off)"
   sh configure-native.sh && echo "  done"
+  # The L8AM105_V11 vendor's build.prop carries persist.sys.language=zh / persist.sys.country=CN;
+  # on the first boot after a wipe these seed the property store and the system comes up with
+  # persist.sys.locale=zh-CN (MEASURED 2026-12-26 on a V11 unit). FIRST_TIME means a fresh /data
+  # where no language has been chosen yet: reset to the project default; the configure reboot
+  # applies it. Update runs never touch the locale. The L61B807 vendor carries no such
+  # properties, so there this is a no-op.
+  setprop persist.sys.locale en-US
+  echo "  locale: persist.sys.locale=en-US (the V11 vendor seeds zh-CN after a wipe)"
+  # KOReader v2026.07.1+ declares resizeableActivity=false with screenOrientation="nosensor".
+  # On this build such an activity enters Android's size-compatibility mode
+  # (ActivityRecord.shouldUseSizeCompatMode: non-resizable + fixed orientation + not
+  # force-resizable), whose CompatDisplayInsets are locked at the panel's natural (landscape)
+  # orientation at first launch: the app is laid out 1280x720 and scaled into a 720x405 top box
+  # (MEASURED 2026-12-26: mSizeCompatScale=0.5625, activity config land on a ROTATION_90 display).
+  # The orientation patch fixes WindowContainer.getRequestedConfigurationOrientation(), which
+  # size-compat bypasses; the knob is exactly the !mForceResizableActivities term of
+  # shouldUseSizeCompatMode(), so it is what turns the mode off.
+  # Fresh /data, nothing chosen yet; revert: settings delete global force_resizable_activities.
+  settings put global force_resizable_activities 1
+  echo "  force_resizable_activities=1 (non-resizable nosensor apps letterbox otherwise)"
 else
   say "one-time defaults: skipped (an update keeps your settings)"
 fi

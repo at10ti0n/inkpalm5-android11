@@ -15,7 +15,9 @@ for p in boot recovery system; do   # copy on the device, then pull: piping dd t
   adb shell su -c "'dd if=/dev/block/by-name/$p of=/data/local/tmp/$p.img bs=1048576; chmod 644 /data/local/tmp/$p.img'"
   adb pull /data/local/tmp/$p.img $p.img && adb shell su -c "'rm /data/local/tmp/$p.img'"
 done
-# boot.img 62ce2f88... (unrooted stock; use your bimg.img dump if Magisk is installed), recovery.img a13a37be...
+# boot.img     62ce2f88... (L61B807_T09_V03) or 303fc255... (L8AM105_V11_240307)
+# recovery.img a13a37be... (L61B807_T09_V03) or 6c00b657... (L8AM105_V11_240307)
+# (unrooted stock; use your bimg.img dump if Magisk is installed)
 ```
 
 ## Build

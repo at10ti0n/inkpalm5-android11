@@ -3,15 +3,16 @@
    python3 mkboot.py <stock-boot.img> <out-boot.img>
 Applies: (1) permissive-init byte patch (init: 01 20 -> 00 20 before security_setenforce),
 (2) prepends a11-prepend.rc to /init.rc, (3) adds /wdog (optional watchdog, see wdog.c).
-Refuses any input that is not the known stock image (sha256 checked)."""
+Refuses any input that is not a known stock image (sha256 checked)."""
 import gzip, hashlib, struct, sys
 from pathlib import Path
-STOCK_SHA='62ce2f881e331303027a1562ec93efebaa49a5700737f8df4e25c86ffcfba83d'   # EPD105 stock boot (B300-o-mr1-v1.0rc2)
+STOCK_SHAS={'62ce2f881e331303027a1562ec93efebaa49a5700737f8df4e25c86ffcfba83d': 'L61B807_T09_V03 (B300-o-mr1-v1.0rc2)',
+            '303fc255e7354d741553d23477ca88a612023e78cb8afb412401c91592758fdf': 'L8AM105_V11_240307'}
 INIT_SHA='b45a8bceb3b69700ec1c87d392ef94b1f485625e99616fd27ac75fec5bd91a73'
 INIT_PATCHED_SHA='8192d81a6388686fdc7fc9e7c6360027c7360824e76b53db3258f756d403f4e9'
 PATCH_OFF=41146
 src,dst=Path(sys.argv[1]),Path(sys.argv[2]); here=Path(__file__).resolve().parent
-d=src.read_bytes(); assert hashlib.sha256(d).hexdigest()==STOCK_SHA, 'not the known EPD105 stock boot.img'
+d=src.read_bytes(); assert hashlib.sha256(d).hexdigest() in STOCK_SHAS, 'not a known EPD105 stock boot.img'
 k,ka,r,ra,s,sa,t,pg,hv,ov=struct.unpack_from('<10I',d,8); ro=pg+((k+pg-1)//pg)*pg; kernel=d[pg:pg+k]; cpio=gzip.decompress(d[ro:ro+r])
 def parse(buf):
     out=[]; i=0

@@ -52,13 +52,16 @@ It asks before each phase and does, in order:
 
 1. **Downloads** what it needs into `inkpalm-work/` in the repo folder: Google's adb if you have
    none, this project's latest release and phhusson's GSI v313, each checked against a hash.
-2. **Checks the device**: root, the firmware build, and that the recovery partition is the one
-   this was tested on. If the device is not the tested build it stops before writing anything.
+2. **Checks the device**: root, and that the firmware matches one of the supported profiles
+   (version, vendor fingerprint, recovery partition -- see *Is my firmware version
+   supported?*). If it does not, it stops before writing anything.
 3. **Backs up** every partition to your computer except `private` (the panel calibration, never
    read or written) and data, each copy verified against the device.
 4. **Flashes TWRP**, verifies it, reboots into it (allow a few minutes).
-5. **Backs up /data** from TWRP to your computer, then wipes data and cache. Your internal
-   storage (books, downloads) stays on the device.
+5. **Backs up /data** from TWRP to your computer, then wipes data and cache. Note: this
+   project's TWRP data backup does **not** include internal storage, and the wipe formats the
+   partition that holds it (books, downloads) -- pull that off the device first (from TWRP,
+   `adb pull /sdcard/ ...`; its shell is root) and copy it back after the install.
 6. **Writes Android 11** (system, boot, the vendor files), reading every write back.
 7. **Waits for the first boot** (slow, starts in landscape), **configures it**, and reboots.
 
@@ -247,25 +250,27 @@ returns a number, and that `/vendor/lib/hw/lights.virgo.so` matches the release 
 
 ## Is my firmware version supported?
 
-This has been built and tested against exactly one firmware build:
-**`MAS_EPD105_L61B807_T09_V03`** (`ro.project.sw.version`; system build `20240320-173513`,
-vendor fingerprint `Allwinner/virgo_perf1/virgo-perf1:8.1.0/OPM1.171019.026/20240320-173513`).
-Check yours on stock 8.1 with:
+The installer accepts exactly the stock-firmware builds listed in its `FIRMWARES` table
+(`install/inkpalm.py`). Check yours on stock 8.1 with:
 
 ```
 adb shell getprop ro.project.sw.version
 adb shell getprop ro.vendor.build.fingerprint
 ```
 
+| Profile | Vendor fingerprint | Status |
+|---|---|---|
+| `MAS_EPD105_L61B807_T09_V03` | `Allwinner/virgo_perf1/virgo-perf1:8.1.0/OPM1.171019.026/20240320-173513` | the build this port was developed and tested on |
+| `MAS_EPD105_L8AM105_V11_240307` | `Allwinner/virgo_perf1/virgo-perf1:8.1.0/OPM1.171019.026/20240307-161518:user/test-keys` | desk-reviewed and device-verified end-to-end 2026-12-26 |
+
 *(Corrected 2026-09-28: earlier versions of this guide said T07 and that the version lives in
 vendor.img. `T07_V03` is only the source tag compiled into the vendor's Mali GPU driver, which
 T09 did not rebuild; the firmware version is the `ro.project.*` properties in the system
 partition. The author's device was updated over the air from T06_V02 to T09_V03.)*
 
-A different version string does **not** automatically mean it won't work — what matters is
-whether your stock `boot` and `recovery` partitions match. Rooting changes `boot` (Magisk
-patches it), so compare the **unrooted** boot dump (`bimg.img` from the root step) and the
-live recovery partition. You can find out **without flashing anything**:
+Rooting changes `boot` (Magisk patches it), so compare the **unrooted** boot dump (`bimg.img`
+from the root step) and the live recovery partition. You can find out **without flashing
+anything**:
 
 ```
 shasum -a256 bimg.img
@@ -273,16 +278,39 @@ adb shell su -c "'dd if=/dev/block/by-name/recovery bs=4096 | sha256sum'"
 ```
 (The installer checks the recovery partition and the firmware properties for you.)
 ```
-known-good boot (unrooted) 62ce2f881e331303027a1562ec93efebaa49a5700737f8df4e25c86ffcfba83d
-known-good recovery        a13a37be5c0e381d0649aac6377967b87946f2cd4cb4c9743292ce1829842b6c
+known-good boot (unrooted)  62ce2f881e331303027a1562ec93efebaa49a5700737f8df4e25c86ffcfba83d  L61B807_T09_V03
+known-good recovery         a13a37be5c0e381d0649aac6377967b87946f2cd4cb4c9743292ce1829842b6c  L61B807_T09_V03
+known-good boot (unrooted)  303fc255e7354d741553d23477ca88a612023e78cb8afb412401c91592758fdf  L8AM105_V11_240307
+known-good recovery         6c00b657a0d3432bd80e9a1e1509a9f838cf1a4fa87473b38f652f5c899e8536  L8AM105_V11_240307
 ```
 
-* **Both match** → your partitions are byte-identical to the tested ones. Proceed normally.
-* **They differ** → **stop.** The prebuilt images are the *tested* stock ramdisk plus
-  patches; on a different ramdisk they are untested and can bootloop, and your recovery path
-  (TWRP) is built from that same untested stock. Please open an issue with your two hashes
-  and your version string instead — that is genuinely useful, and adding support is mostly a
-  matter of verifying the ramdisk structure and the init-patch offset against real data.
+* **L61B807_T09_V03, both match** → your partitions are byte-identical to the tested ones.
+  The release images apply as-is; proceed normally.
+* **L8AM105_V11_240307, both match** → the installer accepts the profile, but **do not flash
+  the release `boot`/`twrp` images on this branch**: V11's kernel is a different 2024-03-07
+  build (the tested one is 2024-03-20) and the vendor's kernel modules use `modversions`, so
+  they pair with the device's own kernel. Rebuild both images from your dumps instead:
+
+  ```
+  python3 twrp/mktwrp.py    recovery.img twrp-epd105.img
+  python3 a11boot/mkboot.py bimg.img     boot-android11-epd105.img
+  ```
+
+  Both builders accept exactly the hashes above and nothing else (the V11 ramdisk differs from
+  the tested one only in `file_contexts.bin`; `init`, `init.rc` and the permissive-init patch
+  offset are identical). Collect the two rebuilt images with the other release files and a
+  `SHA256SUMS` into one folder ([BUILDING.md](BUILDING.md)), then run the installer with
+  `--assets <folder>`. Two branch notes: the vendor's `build.prop` carries
+  `persist.sys.language=zh` / `persist.sys.country=CN`, which seeds a Chinese system locale on
+  the first boot after a wipe -- the one-time defaults now reset `persist.sys.locale=en-US` and
+  the configure reboot applies it; and the internal-storage note in step 5 above (measured on
+  this branch, but it is TWRP behaviour, so it applies everywhere).
+* **Anything else** → **stop.** A different version string does **not** automatically mean it
+  won't work -- what matters is whether your `boot` and `recovery` match a reviewed build --
+  but the prebuilt images are the *tested* stock ramdisk plus patches, and on an unreviewed
+  ramdisk they are untested and can bootloop. Open an issue with your version string, vendor
+  fingerprint and both hashes instead; adding a branch is mostly verifying the ramdisk
+  structure and the init-patch offset against real data.
 
 `a11boot/mkboot.py` also verifies the ramdisk's `init` hash and that the two bytes at the
 patch offset are what it expects, so a coincidentally-matching image with a different init
