@@ -164,6 +164,14 @@ if [ "${FIRST_TIME:-0}" = 1 ]; then
   # properties, so there this is a no-op.
   setprop persist.sys.locale en-US
   echo "  locale: persist.sys.locale=en-US (the V11 vendor seeds zh-CN after a wipe)"
+  # KOReader v2026.07.1+ declares resizeableActivity=false with screenOrientation="nosensor";
+  # on this build the non-resizable path reaches the WM letterbox decision with a landscape
+  # orientation the orientation patch never produces (MEASURED 2026-12-26: knob off -> activity
+  # config land + mSizeCompatScale 0.5625 in a 720x405 top box; knob on -> port, full-screen).
+  # The patch fixes WindowContainer.getRequestedConfigurationOrientation(), used by the
+  # resizable path; routing every activity through it here keeps non-resizable readers correct.
+  settings put global force_resizable_activities 1
+  echo "  force_resizable_activities=1 (non-resizable nosensor apps letterbox otherwise)"
 else
   say "one-time defaults: skipped (an update keeps your settings)"
 fi
