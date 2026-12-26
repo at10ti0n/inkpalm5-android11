@@ -156,6 +156,14 @@ fi
 if [ "${FIRST_TIME:-0}" = 1 ]; then
   say "one-time defaults (portrait, AOD off, timeouts, radios off)"
   sh configure-native.sh && echo "  done"
+  # The L8AM105_V11 vendor's build.prop carries persist.sys.language=zh / persist.sys.country=CN;
+  # on the first boot after a wipe these seed the property store and the system comes up with
+  # persist.sys.locale=zh-CN (MEASURED 2026-12-26 on a V11 unit). FIRST_TIME means a fresh /data
+  # where no language has been chosen yet: reset to the project default; the configure reboot
+  # applies it. Update runs never touch the locale. The L61B807 vendor carries no such
+  # properties, so there this is a no-op.
+  setprop persist.sys.locale en-US
+  echo "  locale: persist.sys.locale=en-US (the V11 vendor seeds zh-CN after a wipe)"
 else
   say "one-time defaults: skipped (an update keeps your settings)"
 fi
