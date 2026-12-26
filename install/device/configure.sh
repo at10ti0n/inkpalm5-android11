@@ -164,12 +164,16 @@ if [ "${FIRST_TIME:-0}" = 1 ]; then
   # properties, so there this is a no-op.
   setprop persist.sys.locale en-US
   echo "  locale: persist.sys.locale=en-US (the V11 vendor seeds zh-CN after a wipe)"
-  # KOReader v2026.07.1+ declares resizeableActivity=false with screenOrientation="nosensor";
-  # on this build the non-resizable path reaches the WM letterbox decision with a landscape
-  # orientation the orientation patch never produces (MEASURED 2026-12-26: knob off -> activity
-  # config land + mSizeCompatScale 0.5625 in a 720x405 top box; knob on -> port, full-screen).
-  # The patch fixes WindowContainer.getRequestedConfigurationOrientation(), used by the
-  # resizable path; routing every activity through it here keeps non-resizable readers correct.
+  # KOReader v2026.07.1+ declares resizeableActivity=false with screenOrientation="nosensor".
+  # On this build such an activity enters Android's size-compatibility mode
+  # (ActivityRecord.shouldUseSizeCompatMode: non-resizable + fixed orientation + not
+  # force-resizable), whose CompatDisplayInsets are locked at the panel's natural (landscape)
+  # orientation at first launch: the app is laid out 1280x720 and scaled into a 720x405 top box
+  # (MEASURED 2026-12-26: mSizeCompatScale=0.5625, activity config land on a ROTATION_90 display).
+  # The orientation patch fixes WindowContainer.getRequestedConfigurationOrientation(), which
+  # size-compat bypasses; the knob is exactly the !mForceResizableActivities term of
+  # shouldUseSizeCompatMode(), so it is what turns the mode off.
+  # Fresh /data, nothing chosen yet; revert: settings delete global force_resizable_activities.
   settings put global force_resizable_activities 1
   echo "  force_resizable_activities=1 (non-resizable nosensor apps letterbox otherwise)"
 else
